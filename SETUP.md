@@ -1,5 +1,11 @@
 # Authentication and PDF processor setup
 
+## Local demo without Supabase
+
+Install the frontend and backend Node dependencies with `npm --prefix frontend ci` and `npm --prefix backend ci`. Create the Python virtual environment and install the requirements as shown below. Then run `bash scripts/local-demo.sh` from the project folder and open [the local app](http://127.0.0.1:5174/).
+
+Use `creator1@example.com`, `creator2@example.com`, `approver1@example.com`, or `lead1@example.com` with password `pep-demo-local`. This mode uses embedded Postgres and a private local PDF folder under `backend/.local-data/`. It shares the PO API and Flask processor with the hosted app. The demo binds to loopback and cannot be started in production mode.
+
 ## Supabase
 
 1. Create a Supabase project. In its SQL Editor, run `supabase/migrations/001_core.sql` once. It creates the private application schema and the private `po-originals` bucket.

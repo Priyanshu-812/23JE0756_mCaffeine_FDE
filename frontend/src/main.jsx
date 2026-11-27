@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
-import { Auth } from "./auth.jsx";
+import { Auth } from './auth.jsx';
+import './styles.css';
 
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:3001' : ''))
   .replace(/\/$/, '');
 
 function App() {
   const [supabase, setSupabase] = useState(null);
+  const [localDemo, setLocalDemo] = useState(false);
   const [message, setMessage] = useState('Connecting to the API…');
 
   useEffect(() => {
@@ -25,11 +27,15 @@ function App() {
 
     async function configureAuth() {
       try {
-        const localUrl = import.meta.env.VITE_SUPABASE_URL;
-        const localKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-        const config = localUrl && localKey
-          ? { supabaseUrl: localUrl, publishableKey: localKey }
-          : await fetch(`${apiBaseUrl}/api/config`).then((result) => result.json());
+        const response = await fetch(`${apiBaseUrl}/api/config`);
+        if (!response.ok) return;
+        const config = await response.json();
+        if (config.localDemo) {
+          setLocalDemo(true);
+          return;
+        }
+        config.supabaseUrl ||= import.meta.env.VITE_SUPABASE_URL;
+        config.publishableKey ||= import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
         if (config.supabaseUrl && config.publishableKey) {
           setSupabase(() => createClient(config.supabaseUrl, config.publishableKey));
         }
@@ -43,11 +49,18 @@ function App() {
   }, []);
 
   return (
-    <main>
-      <h1>PEP Brands Purchase Orders</h1>
-      <p role="status">{message}</p>
-      <Auth apiBaseUrl={apiBaseUrl} supabase={supabase} />
-    </main>
+    <>
+      <header className="topbar">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">PEP</span>
+          <h1>Purchase orders</h1>
+        </div>
+        <p role="status" className={message === 'API connected.' ? 'connection connected' : 'connection'}>{message}</p>
+      </header>
+      <main className="workspace">
+        <Auth apiBaseUrl={apiBaseUrl} supabase={supabase} localDemo={localDemo} />
+      </main>
+    </>
   );
 }
 

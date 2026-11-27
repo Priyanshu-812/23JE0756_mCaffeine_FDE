@@ -32,6 +32,7 @@ function draftNumber(fields) {
 }
 
 async function transaction(pool, operation) {
+  if (pool.transaction) return pool.transaction(operation);
   const connection = await pool.connect();
   try {
     await connection.query('begin');

@@ -111,73 +111,133 @@ export function PurchaseOrders({ apiBaseUrl, token, profile }) {
   }
 
   const rows = Array.isArray(fields.line_items) ? fields.line_items : [];
+  const queueTitle = creator ? (approver ? 'My POs and Finance queue' : 'My purchase orders') : 'Finance queue';
+  const method = { manual: 'Manual entry', text_layer: 'Digital PDF', ocr: 'OCR' };
+  const hasErrors = Object.keys(errors).length > 0;
+
   return (
-    <fieldset disabled={busy}>
-      <legend>Purchase orders</legend>
-      {creator && (
-        <form onSubmit={upload}>
-          <label>PO PDF <input name="pdf" type="file" accept="application/pdf,.pdf" required /></label>
-          <button>Upload PDF</button>
-        </form>
-      )}
-      {notice && <p role="status">{notice}</p>}
-      <ul>{orders.map((po) => (
-        <li key={po.id}>
-          <button onClick={() => run(() => open(po.id))}>{po.po_number || 'Untitled PO'} · {po.status}</button>
-        </li>
-      ))}</ul>
-      {active && (
-        <article>
-          <h2>{fields.po_number || 'Purchase order'}</h2>
-          <p>{active.status} · {active.extraction_method.replace('_', ' ')}</p>
-          <button onClick={() => run(async () => {
-            const { url } = await request(`/${active.id}/pdf`);
-            setPdfUrl(url);
-          })}>Get PDF link</button>
-          {pdfUrl && <a href={pdfUrl} target="_blank" rel="noreferrer">Open original PDF</a>}
-          {Object.entries(headings).map(([name, label]) => (
-            <div key={name}>
-              <label>{label} <input readOnly={!editable} value={fields[name] ?? ''}
-                aria-invalid={Boolean(errors[name])}
-                onChange={(event) => setFields({ ...fields, [name]: event.target.value })} /></label>
-              {errors[name] && <p role="alert">{errors[name]}</p>}
-            </div>
-          ))}
-          {!rows.length && <p>Line items not checked</p>}
-          <table>
-            <thead><tr>{Object.values(columns).map((label) => <th key={label} scope="col">{label}</th>)}
-              {editable && <th scope="col">Actions</th>}</tr></thead>
-            <tbody>{rows.map((row, index) => (
-              <tr key={index}>
-                {Object.entries(columns).map(([name, label]) => {
-                  const error = errors[`line_items.${index}.${name}`];
-                  return <td key={name}><input aria-label={`${label}, line ${index + 1}`}
-                    aria-invalid={Boolean(error)} readOnly={!editable} value={row[name] ?? ''}
-                    onChange={(event) => editRow(index, name, event.target.value)} />
-                    {error && <p role="alert">{error}</p>}</td>;
-                })}
-                {editable && <td><button onClick={() => setFields({ ...fields, line_items: rows.filter((_, i) => i !== index) })}>Remove</button></td>}
-              </tr>
-            ))}</tbody>
-          </table>
-          {errors.line_items && <p role="alert">{errors.line_items}</p>}
-          {editable && <>
-            <button onClick={() => setFields({ ...fields, line_items: [...rows, {}] })}>Add line</button>
-            <button onClick={() => save(false)}>Save draft</button>
-            <button onClick={() => save(true)}>{active.status === 'rejected' ? 'Resubmit' : 'Submit'}</button>
-          </>}
-          {canDecide && <>
-            <label>Rejection reason <textarea maxLength={1000} value={remark} onChange={(event) => setRemark(event.target.value)} /></label>
-            <button onClick={() => decide('approve')}>Approve</button>
-            <button disabled={!remark.trim()} onClick={() => decide('reject')}>Reject</button>
-          </>}
-          <h3>Action history</h3>
-          <ul>{active.history.map((entry, index) => <li key={index}>
-            {entry.action} · {entry.actor_email || entry.actor_id} · {new Date(entry.occurred_at).toLocaleString()}
-            {entry.remark && ` · ${entry.remark}`}
-          </li>)}</ul>
-        </article>
-      )}
+    <fieldset className="po-workspace" disabled={busy} aria-label="Purchase order workspace" aria-busy={busy}>
+      {notice && <p className={hasErrors ? 'error' : 'notice'} role={hasErrors ? 'alert' : 'status'}>{notice}</p>}
+      <div className="po-layout">
+        <aside className="panel queue" aria-label={queueTitle}>
+          <div className="queue-heading">
+            <h3>{queueTitle}</h3>
+            <small>{orders.length} {orders.length === 1 ? 'purchase order' : 'purchase orders'}</small>
+          </div>
+          {creator && (
+            <form className="queue-upload" onSubmit={upload}>
+              <label>PO PDF <input name="pdf" type="file" accept="application/pdf,.pdf" required /></label>
+              <button className="primary">Upload PDF</button>
+            </form>
+          )}
+          {orders.length ? (
+            <ul className="queue-list">{orders.map((po) => (
+              <li key={po.id}>
+                <button className="queue-item" aria-current={active?.id === po.id ? 'true' : undefined}
+                  onClick={() => run(() => open(po.id))}>
+                  <span>{po.po_number || 'Untitled PO'}</span>
+                  <span className="status-chip" data-status={po.status}>{po.status}</span>
+                </button>
+              </li>
+            ))}</ul>
+          ) : <p className="queue-empty muted">{creator ? 'No purchase orders yet.' : 'No POs awaiting a decision.'}</p>}
+        </aside>
+        {active ? (
+          <article className="panel detail">
+            <header className="detail-header">
+              <div>
+                <h2>{fields.po_number || 'Untitled purchase order'}</h2>
+                <div className="detail-meta">
+                  <span className="status-chip" data-status={active.status}>{active.status}</span>
+                  <small>{method[active.extraction_method]}</small>
+                </div>
+              </div>
+              {pdfUrl
+                ? <a className="button-link" href={pdfUrl} target="_blank" rel="noreferrer"
+                    onClick={() => setPdfUrl('')}>Open original PDF</a>
+                : <button onClick={() => run(async () => {
+                    const { url } = await request(`/${active.id}/pdf`);
+                    setPdfUrl(new URL(url, apiBaseUrl || window.location.origin).href);
+                  })}>Get PDF link</button>}
+            </header>
+            <section className="section" aria-labelledby="po-details">
+              <h3 id="po-details">Order details</h3>
+              <div className="fields">
+                {Object.entries(headings).map(([name, label]) => (
+                  <div key={name}>
+                    <label>{label} <input readOnly={!editable} value={fields[name] ?? ''}
+                      placeholder={name === 'po_date' ? 'DD-MM-YYYY' : undefined}
+                      aria-invalid={Boolean(errors[name])}
+                      onChange={(event) => setFields({ ...fields, [name]: event.target.value })} /></label>
+                    {errors[name] && <p className="field-error" role="alert">{errors[name]}</p>}
+                  </div>
+                ))}
+              </div>
+            </section>
+            <section className="section" aria-labelledby="po-items">
+              <div className="section-title">
+                <h3 id="po-items">Line items</h3>
+                {editable && <button onClick={() => setFields({ ...fields, line_items: [...rows, {}] })}>Add line</button>}
+              </div>
+              {rows.length ? (
+                <div className="table-wrap" role="region" aria-label="Line items table" tabIndex={0}>
+                  <table>
+                    <thead><tr>{Object.values(columns).map((label) => <th key={label} scope="col">{label}</th>)}
+                      {editable && <th scope="col">Actions</th>}</tr></thead>
+                    <tbody>{rows.map((row, index) => (
+                      <tr key={index}>
+                        {Object.entries(columns).map(([name, label]) => {
+                          const error = errors[`line_items.${index}.${name}`];
+                          return <td key={name}><input aria-label={`${label}, line ${index + 1}`}
+                            aria-invalid={Boolean(error)} readOnly={!editable} value={row[name] ?? ''}
+                            onChange={(event) => editRow(index, name, event.target.value)} />
+                            {error && <p className="field-error" role="alert">{error}</p>}</td>;
+                        })}
+                        {editable && <td><button aria-label={`Remove line ${index + 1}`}
+                          onClick={() => setFields({ ...fields, line_items: rows.filter((_, i) => i !== index) })}>Remove</button></td>}
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              ) : <p className="muted">Line items not checked</p>}
+              {errors.line_items && <p className="field-error" role="alert">{errors.line_items}</p>}
+            </section>
+            {editable && <div className="section actions">
+              <button onClick={() => save(false)}>Save draft</button>
+              <button className="primary" onClick={() => save(true)}>
+                {active.status === 'rejected' ? 'Resubmit for approval' : 'Submit for approval'}
+              </button>
+            </div>}
+            {canDecide && <section className="section" aria-labelledby="po-decision">
+              <h3 id="po-decision">Finance decision</h3>
+              <label>Rejection reason <textarea maxLength={1000} value={remark}
+                onChange={(event) => setRemark(event.target.value)} /></label>
+              <div className="actions decision-actions">
+                <button className="primary" onClick={() => decide('approve')}>Approve</button>
+                <button className="danger" disabled={!remark.trim()} onClick={() => decide('reject')}>Reject</button>
+              </div>
+            </section>}
+            <section className="section" aria-labelledby="po-history">
+              <h3 id="po-history">Action history</h3>
+              {active.history.length ? <ol className="history">{active.history.map((entry, index) => (
+                <li key={index}>
+                  <strong>{{ submit: 'Submitted', resubmit: 'Resubmitted', approve: 'Approved', reject: 'Rejected' }[entry.action]}</strong>
+                  <time dateTime={entry.occurred_at}>{new Date(entry.occurred_at).toLocaleString()}</time>
+                  <p>{entry.actor_email || entry.actor_id}</p>
+                  {entry.remark && <p>{entry.remark}</p>}
+                </li>
+              ))}</ol> : <p className="muted">No actions recorded yet.</p>}
+            </section>
+          </article>
+        ) : (
+          <section className="panel empty-state">
+            <h2>Select a purchase order</h2>
+            <p className="muted">{creator
+              ? 'Choose an order from the list or upload a PDF to start a draft.'
+              : 'Choose a submitted order to review its details and make a decision.'}</p>
+          </section>
+        )}
+      </div>
     </fieldset>
   );
 }

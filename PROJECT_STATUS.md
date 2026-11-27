@@ -22,6 +22,10 @@
 - Prepared the single-service Render deployment with a root Dockerfile and Blueprint. The production-mode smoke test served the React build, exposed only public Supabase configuration, and returned 401 for an unauthenticated PO request.
 - Render is signed out and the existing GitHub CLI token is rejected. Public deployment also needs the second SQL migration, a working database runtime password, and a server-only Storage key.
 
+- Added and ran a localhost-only demo independent of hosted credentials. Browser sign-in and the Creator upload form loaded. A separate disposable localhost run exercised all four real PDFs through Flask, local Postgres, and file storage, including mismatch, duplicate, manual fallback, original PDF download, ownership, self-approval, rejection, resubmission, approval, history, and sign-out.
+
+- Styled the sign-in, role-aware queue, responsive PO review screen, decision controls, validation feedback, and audit history. Verified in the browser with a separate local database: uploaded and submitted the clean sample as Creator 1, approved it as Approver 1, and confirmed both history entries as Creator 1. The original local demo stays available at port 5174.
+
 ## Stack and service boundaries
 
 - One Render Docker service serves React and Express on the same origin. Flask stays on loopback inside that service.

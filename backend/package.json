@@ -10,5 +10,8 @@
     "cors": "^2.8.5",
     "express": "^5",
     "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.0"
   }
 }

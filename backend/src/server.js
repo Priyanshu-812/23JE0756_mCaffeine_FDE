@@ -10,27 +10,54 @@ import { callProcessor, pdfForm } from './processor.js';
 const app = express();
 const port = Number(process.env.PORT || 3001);
 const { DATABASE_URL, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = process.env;
-const pool = DATABASE_URL ? new pg.Pool({
+const localDemo = process.env.LOCAL_DEMO === '1';
+if (localDemo && process.env.NODE_ENV === 'production') {
+  throw new Error('Local demo mode requires a development environment');
+}
+const demo = localDemo ? await (await import('./local-demo.js')).createLocalDemo() : null;
+const pool = demo?.pool || (DATABASE_URL ? new pg.Pool({
   connectionString: DATABASE_URL,
   connectionTimeoutMillis: 5000,
   query_timeout: 5000,
-}) : null;
-const supabase = SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY
+}) : null);
+const supabase = demo?.supabase || (SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY
   ? createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
-  : null;
+  : null);
 
-pool?.on('error', (error) => {
+pool?.on?.('error', (error) => {
   console.error(new Date().toISOString(), 'Idle database connection failed', error.code || error.name);
 });
 
 app.disable('x-powered-by');
 app.use(cors({ origin: process.env.FRONTEND_ORIGIN || 'http://localhost:5173' }));
 
+if (demo) {
+  app.use((request, response, next) => {
+    if (!['localhost', '127.0.0.1'].includes(request.hostname)) return response.sendStatus(403);
+    next();
+  });
+  app.post('/api/demo/session', express.json({ limit: '2kb' }), (request, response) => {
+    const session = demo.login(request.body?.email, request.body?.password);
+    response.set('Cache-Control', 'no-store');
+    return session ? response.json(session) : response.status(401).json({ error: 'Invalid demo credentials.' });
+  });
+  app.delete('/api/demo/session', (request, response) => {
+    demo.logout(/^Bearer (\S+)$/.exec(request.get('authorization') || '')?.[1]);
+    response.sendStatus(204);
+  });
+  app.get('/api/demo/pdf/:id', async (request, response) => {
+    const bytes = await demo.download(request.params.id);
+    if (!bytes) return response.sendStatus(404);
+    response.set('Cache-Control', 'no-store').attachment('purchase-order.pdf').send(bytes);
+  });
+}
+
 app.get('/api/config', (_request, response) => response.json({
-  supabaseUrl: SUPABASE_URL || '',
-  publishableKey: SUPABASE_PUBLISHABLE_KEY || '',
+  ...(demo ? { localDemo: true } : {}),
+  supabaseUrl: demo ? '' : SUPABASE_URL || '',
+  publishableKey: demo ? '' : SUPABASE_PUBLISHABLE_KEY || '',
 }));
 
 app.get('/api/ping', (_request, response) => response.json({ status: 'ok' }));
@@ -56,11 +83,11 @@ function requireSession(request, response, next) {
 
 app.get('/api/me', requireSession, (request, response) => response.json(request.user));
 
-const storage = SUPABASE_URL && process.env.SUPABASE_STORAGE_SECRET_KEY
+const storage = demo?.storage || (SUPABASE_URL && process.env.SUPABASE_STORAGE_SECRET_KEY
   ? createClient(SUPABASE_URL, process.env.SUPABASE_STORAGE_SECRET_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   }).storage
-  : null;
+  : null);
 app.use('/api/pos', purchaseOrderRoutes({ pool, storage, requireSession }));
 
 app.post('/api/extraction-preview', requireSession, requireRole('creator'),
@@ -91,4 +118,4 @@ app.use((error, _request, response, _next) => {
   response.status(500).json({ error: 'Something went wrong. Please try again.' });
 });
 
-app.listen(port, '0.0.0.0', () => console.log(`Express listening on port ${port}`));
+app.listen(port, demo ? '127.0.0.1' : '0.0.0.0', () => console.log(`Express listening on port ${port}`));
