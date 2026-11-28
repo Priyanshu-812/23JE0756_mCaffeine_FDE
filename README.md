@@ -1,8 +1,11 @@
 # PEP Brands Purchase Order Workflow
 
-**Priyanshu Patel · 23JE0756**
+**Name - Priyanshu Patel**
+
+**Addmission No.- 23JE0756**
 
 **Live app:** [pep-po-workflow.onrender.com](https://pep-po-workflow.onrender.com/)
+
 **Health check:** [`/health`](https://pep-po-workflow.onrender.com/health)
 
 Operations uploads a purchase order (PO), checks the extracted details, and submits it to Finance. Finance approves or rejects it. The Creator can correct and resubmit a rejected PO on the same record.
