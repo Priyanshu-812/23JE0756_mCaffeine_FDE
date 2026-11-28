@@ -46,6 +46,8 @@
 
 - Published the audited source to GitHub and deployed the free Render service. Verified public database health, unauthenticated API rejection, OCR, synthetic draft upload, amount validation, private original PDF download, and persistence across separate logins. The public approval and rejection path still needs an Approver account check.
 
+- Updated the login page with demo account selection. Selecting an account fills its email and clears the password field. Verified the frontend build.
+
 ## Stack and service boundaries
 
 - One Render Docker service serves React and Express on the same origin. Flask stays on loopback inside that service.
@@ -61,17 +63,11 @@
 - Discuss each part before implementing it. Record decisions and verification here as work progresses.
 - Use this folder for the build and the separate assignment folder for the source brief and samples.
 
-## Remaining
+## Submission checklist
 
-- [ ] Publish the assignment repository and deploy the prepared Render Blueprint, then verify the public app.
-- [ ] Core A: verify the remaining hosted demo accounts and the full hosted approval cycle. Hosted Creator login and draft creation passed.
-- [ ] Core B: configure the public app, hosted database with a unique PO number, original PDF storage, database-aware health check, friendly errors, logs, and environment configuration.
-- [ ] PDF Level 1: verify the deployed PDF upload, manual fallback, editable draft, and amount validation.
-- [ ] PDF Level 2: verify the deployed line-item extraction, review table, and totals.
-- [ ] Wire the processor into hosted deployment and verify opt-in Gemini with real credentials if used.
-- [ ] Verify end-to-end workflows, including direct API permission checks and duplicate handling.
-- [ ] Prepare the public repository, README, live URL, four test logins, and unedited chat export plus a share link if supported.
-
-## Next discussion
-
-Verify hosted accounts, then agree on PO creation, submit validation, transactional approval transitions, and audit history. Assignment deadline: 28 November 2026 at 10:00 PM IST.
+- [x] Publish the assignment repository and deploy the app to Render.
+- [x] Verify public database health, digital PDF upload, OCR, amount validation, and private PDF access.
+- [x] Add the admission number and live URL to the README.
+- [ ] Verify the full public Finance approval and rejection cycle with the hosted Approver account.
+- [ ] Provide the four hosted demo credentials with the submission.
+- [ ] Include the required unedited AI transcript and a share link if supported.

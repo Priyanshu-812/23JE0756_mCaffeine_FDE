@@ -15,9 +15,11 @@ This app replaces spreadsheet-based PO entry and approvals. Operations uploads a
 | `approver1@example.com` | Approver |
 | `lead1@example.com` | Creator and Approver |
 
-The demo passwords are supplied with the submission.
+On the sign-in page, select a demo account to fill its email, then enter the password supplied with the submission.
 
 ## Run and deploy
+
+From the project root, run `bash scripts/start-local.sh` and open `http://127.0.0.1:5174/`. This launcher starts the frontend, API, and PDF processor using the Supabase settings in `backend/.env`.
 
 See [SETUP.md](SETUP.md) for the Supabase SQL, environment variables, local commands, deployment steps, and sample-based verification. Node 24 and Python 3.11+ are used locally. The root Dockerfile packages React, Express, and Flask on one Render web service. Render exposes Express, and Express reaches Flask on loopback.
 
