@@ -212,3 +212,91 @@ td button { min-height: 31px; padding: .2rem .4rem; font-size: .76rem; }
 @media (prefers-reduced-motion: reduce) {
   .loading-spinner { animation: none; }
 }
+
+/* Quick Demo Access */
+
+.login-card {
+  max-width: 460px;
+}
+
+.demo-section {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid #dce2e8;
+}
+
+.demo-section h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  text-align: center;
+}
+
+.demo-description {
+  font-size: 13px;
+  text-align: center;
+  opacity: 0.75;
+  margin-bottom: 16px;
+}
+
+.demo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.demo-account {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  text-align: left;
+  gap: 5px;
+  padding: 14px 12px;
+  min-height: 80px;
+  border: 1px solid #dce2e8;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.demo-account strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.demo-account small {
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+.demo-account:hover,
+.demo-account.selected {
+  background: #eef4ff;
+  border-color: #2563eb;
+  color: #1e40af;
+}
+
+.demo-account:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.demo-account:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.demo-hint {
+  margin-top: 12px;
+  font-size: 12px;
+  text-align: center;
+  opacity: 0.65;
+}
+
+@media (max-width: 400px) {
+  .demo-grid {
+    grid-template-columns: 1fr;
+  }
+}
