@@ -8,14 +8,14 @@ This app replaces spreadsheet-based PO entry and approvals. Operations uploads a
 
 ## Demo accounts
 
-| Account | Role |
-| --- | --- |
-| `creator1@example.com` | Creator |
-| `creator2@example.com` | Creator |
-| `approver1@example.com` | Approver |
-| `lead1@example.com` | Creator and Approver |
+| Email | Password | Role |
+| --- | --- | --- |
+| `creator1@example.com` | `creator1@example.com` | Creator |
+| `creator2@example.com` | `creator2@example.com` | Creator |
+| `approver1@example.com` | `approver1@example.com` | Approver |
+| `lead1@example.com` | `lead1@example.com` | Creator and Approver |
 
-On the sign-in page, select a demo account to fill its email, then enter the password supplied with the submission.
+These credentials are for the hosted assignment demo. Select an account on the sign-in page to fill its email, then enter the password shown above.
 
 ## Run and deploy
 

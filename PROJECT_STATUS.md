@@ -48,6 +48,8 @@
 
 - Updated the login page with demo account selection. Selecting an account fills its email and clears the password field. Verified the frontend build.
 
+- Verified the password and assigned roles for all four hosted demo accounts through the public API. Documented their demo credentials in the README and added the sign-in hint.
+
 ## Stack and service boundaries
 
 - One Render Docker service serves React and Express on the same origin. Flask stays on loopback inside that service.
@@ -69,5 +71,5 @@
 - [x] Verify public database health, digital PDF upload, OCR, amount validation, and private PDF access.
 - [x] Add the admission number and live URL to the README.
 - [ ] Verify the full public Finance approval and rejection cycle with the hosted Approver account.
-- [ ] Provide the four hosted demo credentials with the submission.
+- [x] Document the four verified hosted demo credentials in the README.
 - [ ] Include the required unedited AI transcript and a share link if supported.
