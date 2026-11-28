@@ -123,7 +123,7 @@ export function Auth({ apiBaseUrl, supabase, localDemo }) {
 
   function selectDemoAccount(account) {
     setEmail(account.email);
-    setPassword('');
+    setPassword(localDemo ? 'pep-demo-local' : account.email);
     setError('');
   }
 
@@ -324,8 +324,8 @@ export function Auth({ apiBaseUrl, supabase, localDemo }) {
 
         <p className="demo-hint">
           {localDemo
-            ? 'Select an account and enter the local demo password from SETUP.md.'
-            : 'For each demo account, the password is its full email address.'}
+            ? 'Select an account to fill its local demo credentials, then click Sign in.'
+            : 'Select an account to fill its demo credentials, then click Sign in.'}
         </p>
       </div>
     </section>

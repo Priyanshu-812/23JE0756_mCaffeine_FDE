@@ -46,7 +46,7 @@
 
 - Published the audited source to GitHub and deployed the free Render service. Verified public database health, unauthenticated API rejection, OCR, synthetic draft upload, amount validation, private original PDF download, and persistence across separate logins. The public approval and rejection path still needs an Approver account check.
 
-- Updated the login page with demo account selection. Selecting an account fills its email and clears the password field. Verified the frontend build.
+- Updated the login page with demo account selection. Selecting a demo account fills its email and demo password. The user submits the form to sign in. Verified the frontend build.
 
 - Verified the password and assigned roles for all four hosted demo accounts through the public API. Documented their demo credentials in the README and added the sign-in hint.
 
