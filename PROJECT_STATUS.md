@@ -44,6 +44,8 @@
 
 - Simplified the frontend into a compact, neutral PO workspace. Verified hosted sign-in, the Creator queue, the scanned PO review form, and the mismatch-driven disabled Submit button in the browser. The production frontend build passed.
 
+- Published the audited source to GitHub and deployed the free Render service. Verified public database health, unauthenticated API rejection, OCR, synthetic draft upload, amount validation, private original PDF download, and persistence across separate logins. The public approval and rejection path still needs an Approver account check.
+
 ## Stack and service boundaries
 
 - One Render Docker service serves React and Express on the same origin. Flask stays on loopback inside that service.
