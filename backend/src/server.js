@@ -83,12 +83,14 @@ function requireSession(request, response, next) {
 
 app.get('/api/me', requireSession, (request, response) => response.json(request.user));
 
-const storage = demo?.storage || (SUPABASE_URL && process.env.SUPABASE_STORAGE_SECRET_KEY
-  ? createClient(SUPABASE_URL, process.env.SUPABASE_STORAGE_SECRET_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  }).storage
-  : null);
-app.use('/api/pos', purchaseOrderRoutes({ pool, storage, requireSession }));
+function storageFor(request) {
+  if (demo) return demo.storage;
+  if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) return null;
+  return createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    accessToken: async () => request.accessToken,
+  }).storage;
+}
+app.use('/api/pos', purchaseOrderRoutes({ pool, storageFor, requireSession }));
 
 app.post('/api/extraction-preview', requireSession, requireRole('creator'),
   express.raw({ type: 'application/pdf', limit: '5mb' }),

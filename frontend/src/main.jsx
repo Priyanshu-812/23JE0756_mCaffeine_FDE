@@ -19,7 +19,8 @@ function App() {
         if (!response.ok || (await response.json()).status !== 'ok') {
           throw new Error('Unexpected API response');
         }
-        setMessage('API connected.');
+        const health = await fetch(`${apiBaseUrl}/health`);
+        setMessage(health.ok ? 'Database connected.' : 'Database unavailable.');
       } catch {
         setMessage('Could not connect to the API.');
       }
@@ -52,10 +53,10 @@ function App() {
     <>
       <header className="topbar">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">PEP</span>
+          <span className="brand-name">PEP Brands</span>
           <h1>Purchase orders</h1>
         </div>
-        <p role="status" className={message === 'API connected.' ? 'connection connected' : 'connection'}>{message}</p>
+        <p role="status" className={message === 'Database connected.' ? 'connection connected' : 'connection'}>{message}</p>
       </header>
       <main className="workspace">
         <Auth apiBaseUrl={apiBaseUrl} supabase={supabase} localDemo={localDemo} />

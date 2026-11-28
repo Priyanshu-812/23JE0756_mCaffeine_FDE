@@ -26,6 +26,24 @@
 
 - Styled the sign-in, role-aware queue, responsive PO review screen, decision controls, validation feedback, and audit history. Verified in the browser with a separate local database: uploaded and submitted the clean sample as Creator 1, approved it as Approver 1, and confirmed both history entries as Creator 1. The original local demo stays available at port 5174.
 
+- Fixed duplicate uploads so the Creator's own saved PO opens with its persisted details. A cross-owner duplicate returns only a generic warning. Verified both API responses and the full localhost workflow in a disposable database.
+
+- Switched port 5174 to the Supabase-backed app with `scripts/start-local.sh`. The hosted dashboard still shows zero POs, five role assignments, and no workflow migration. The Supabase pooler rejected the configured password (28P01), and the backend has no Storage secret. The local UI now reports database health separately from API connectivity.
+
+- Fixed the runtime database URL by removing encoded square brackets around the existing working password. Verified the restarted localhost API returns 200 from `/health` and reads all five hosted role assignments. At that point PO writes still needed the workflow migration and Storage configuration.
+
+- Applied the hosted workflow and Storage migrations. Express uses the account's access token and scoped Supabase Storage policies for the private bucket. Verified a real `sample_1_digital.pdf` upload through the localhost API with the hosted Creator account: Supabase Postgres now contains draft `PO-2026-001` with five extracted lines, and the private Storage object returned the exact PDF bytes through a signed URL.
+
+- Added live validation to editable PO review. The UI compares printed and calculated totals and highlights mismatches before submission. Verified real Supabase draft PO-2026-003 reports ₹1,42,500 versus ₹1,24,500, rejects a direct submit, and passes preview once the total is corrected without changing the saved draft or history.
+
+- Enabled page-level OCR in the Supabase-backed localhost app and Render configuration. Digital pages keep their text layer. Image-only and garbled pages use Tesseract, with manual fallback if extraction fails. Verified all four assignment samples, an image-only scan, the manual fallback, and the shared validator. Verified samples 1 and 4 through the running localhost API without creating extra PO rows.
+
+- Reproduced a same-number scanned upload whose printed total differed from the saved PO. Duplicate uploads now show the incoming scan's validation separately from the existing order. Verified the supplied scan through the hosted-backed localhost API: OCR read ₹2,01,400 versus ₹1,91,400, returned a duplicate warning, and preserved the saved PO and row count.
+
+- Fixed ruled-table OCR after reproducing the failure on the original PDF saved in the latest manual draft. The processor removes grid strokes from an OCR copy, prefers the extraction with more recognized rows and fields, and parses alternate date and supplier labels. Verified the original PO-2026-008 through localhost: four rows, ₹1,36,000 printed versus ₹1,41,000 calculated, and a blocking validation error. All four assignment samples and the earlier wrong-total scan still pass their expected extraction and validation results.
+
+- Simplified the frontend into a compact, neutral PO workspace. Verified hosted sign-in, the Creator queue, the scanned PO review form, and the mismatch-driven disabled Submit button in the browser. The production frontend build passed.
+
 ## Stack and service boundaries
 
 - One Render Docker service serves React and Express on the same origin. Flask stays on loopback inside that service.
@@ -44,7 +62,7 @@
 ## Remaining
 
 - [ ] Publish the assignment repository and deploy the prepared Render Blueprint, then verify the public app.
-- [ ] Core A: fix the hosted runtime login, apply the workflow migration, and verify the four hosted demo accounts end to end.
+- [ ] Core A: verify the remaining hosted demo accounts and the full hosted approval cycle. Hosted Creator login and draft creation passed.
 - [ ] Core B: configure the public app, hosted database with a unique PO number, original PDF storage, database-aware health check, friendly errors, logs, and environment configuration.
 - [ ] PDF Level 1: verify the deployed PDF upload, manual fallback, editable draft, and amount validation.
 - [ ] PDF Level 2: verify the deployed line-item extraction, review table, and totals.

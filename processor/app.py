@@ -15,12 +15,14 @@ MAX_PDF_BYTES = 5 * 1024 * 1024
 app.config["MAX_CONTENT_LENGTH"] = MAX_PDF_BYTES + 64 * 1024
 MAX_PAGES = 10
 MAX_OCR_PIXELS = 12_000_000
+OCR_DPI = 220
+OCR_DARK_LEVELS = bytes(level < 145 for level in range(256))
 
 HEADER_PATTERNS = {
-    "po_number": r"(?:purchase order no\.?|po number|order no\.?|p\.o\.\s*#)\s*:\s*([^\n]+)",
-    "po_date": r"(?:po date|order date)\s*:\s*([^\n]+)",
-    "vendor_name": r"(?:vendor(?: name)?)\s*:\s*([^\n]+)",
-    "document_total": r"(?:po total|grand total)\s*:\s*([^\n]+)",
+    "po_number": r"^(?:purchase order no\.?|po number|order no\.?|p\.o\.\s*#)[ \t]*:[ \t]*([^\n]+)",
+    "po_date": r"^(?:po date|order date|date)[ \t]*:[ \t]*([^\n]+)",
+    "vendor_name": r"^(?:vendor(?: name)?|supplier(?: name)?)[ \t]*:[ \t]*([^\n]+)",
+    "document_total": r"^(?:po total|grand total)\b[ \t]*:?[ \t]*(?:\n[ \t]*)?([^:\n]+)$",
 }
 MONEY = r"(?:(?:₹|INR|Rs\.?)\s*)?\d[\d,]*(?:\.\d{1,2})?"
 ITEM_PATTERN = re.compile(
@@ -31,10 +33,16 @@ ITEM_PATTERN = re.compile(
 )
 
 
+def without_border_fragments(text):
+    lines = (line.strip(" |\t") for line in text.splitlines())
+    return "\n".join(line for line in lines if line)
+
+
 def parse_text(text):
+    text = without_border_fragments(text)
     fields = {}
     for field, pattern in HEADER_PATTERNS.items():
-        match = re.search(pattern, text, re.IGNORECASE)
+        match = re.search(pattern, text, re.MULTILINE | re.IGNORECASE)
         fields[field] = match.group(1).strip() if match else None
 
     # OCR reads the boxed header as a set of labels followed by their values.
@@ -44,10 +52,11 @@ def parse_text(text):
     )
     if boxed_header and not fields["po_number"]:
         fields["po_number"], fields["po_date"] = boxed_header.groups()
-        supplier = re.search(r"^SUPPLIER\nDELIVER TO\n([^\n]+)$", text, re.MULTILINE)
-        total = re.search(rf"^Grand Total\n({MONEY})$", text, re.MULTILINE | re.IGNORECASE)
+    if not fields["vendor_name"]:
+        supplier = re.search(
+            r"^supplier\n(?:deliver to\n)?([^\n]+)$", text, re.MULTILINE | re.IGNORECASE,
+        )
         fields["vendor_name"] = supplier.group(1) if supplier else None
-        fields["document_total"] = total.group(1) if total else None
 
     if not fields["po_number"] or not any(fields[name] for name in ("po_date", "vendor_name", "document_total")):
         return None
@@ -62,6 +71,82 @@ def parse_text(text):
         rows.append(row)
     fields["line_items"] = rows
     return fields
+
+
+def has_usable_text(text):
+    # A broken character map can expose plenty of symbols with very few words.
+    words = re.findall(r"\b[A-Za-z]{2,}\b", text)
+    characters = sum(not char.isspace() for char in text)
+    return len(words) >= 3 and sum(map(len, words)) >= characters * 0.18
+
+
+def ocr_coverage(text):
+    text = without_border_fragments(text)
+    fields = parse_text(text) or {}
+    return (
+        sum(1 for _ in ITEM_PATTERN.finditer(text)),
+        sum(bool(fields.get(key)) for key in HEADER_PATTERNS),
+    )
+
+
+def ocr_page(page):
+    standard = page.get_text(textpage=page.get_textpage_ocr(dpi=150, full=True))
+    gray = page.get_pixmap(dpi=OCR_DPI, colorspace=pymupdf.csGRAY)
+    width, height = gray.width, gray.height
+    pixels = gray.samples
+    dark = pixels.translate(OCR_DARK_LEVELS)
+    cleaned = bytearray(pixels)
+
+    # Remove long straight strokes from the OCR copy so borders don't join adjacent cells.
+    horizontal = re.compile(rb"\x01{%d,}" % max(1, width // 6))
+    vertical = re.compile(rb"\x01{%d,}" % max(1, height // 14))
+    for row in range(height):
+        start = row * width
+        for run in horizontal.finditer(dark[start:start + width]):
+            cleaned[start + run.start():start + run.end()] = b"\xff" * (run.end() - run.start())
+    for column in range(width):
+        for run in vertical.finditer(dark[column::width]):
+            cleaned[column + run.start() * width:column + run.end() * width:width] = (
+                b"\xff" * (run.end() - run.start())
+            )
+
+    if cleaned == pixels:
+        return standard
+    scan = pymupdf.Pixmap(pymupdf.csGRAY, width, height, bytes(cleaned), False)
+    rgb = pymupdf.Pixmap(pymupdf.csRGB, scan)
+    rgb.set_dpi(OCR_DPI, OCR_DPI)
+    with pymupdf.open(stream=rgb.pdfocr_tobytes(), filetype="pdf") as recognized:
+        without_grid = recognized[0].get_text()
+    # Prefer fuller extraction, regardless of whether the amounts agree.
+    return without_grid if ocr_coverage(without_grid) > ocr_coverage(standard) else standard
+
+
+def read_document(document):
+    pages = []
+    method = "text_layer"
+    for page in document:
+        text = page.get_text()
+        needs_ocr = False
+        if not has_usable_text(text):
+            compact = "".join(text.split())
+            looks_garbled = bool(compact) and not re.fullmatch(
+                r"[A-Za-z0-9][A-Za-z0-9.,:/_₹-]*", compact
+            )
+            needs_ocr = looks_garbled or bool(page.get_image_info())
+        if needs_ocr:
+            pixels = page.rect.width * page.rect.height * (OCR_DPI / 72) ** 2
+            if os.getenv("ENABLE_OCR") != "1" or pixels > MAX_OCR_PIXELS:
+                return None, "manual"
+            try:
+                text = ocr_page(page)
+            except (RuntimeError, OSError):
+                app.logger.warning("OCR was unavailable for a PDF page")
+                return None, "manual"
+            if not has_usable_text(text):
+                return None, "manual"
+            method = "ocr"
+        pages.append(text)
+    return "\n".join(pages), method
 
 
 def gemini_suggestions(text):
@@ -143,23 +228,10 @@ def extract():
         with pymupdf.open(stream=content, filetype="pdf") as document:
             if document.needs_pass or not 1 <= document.page_count <= MAX_PAGES:
                 return jsonify(error="Use an unlocked PDF with 1 to 10 pages."), 422
-            text = "\n".join(page.get_text() for page in document)
+            text, method = read_document(document)
+            if text is None:
+                return jsonify(extraction_method="manual", fields=None)
             fields = parse_text(text)
-            method = "text_layer"
-            if fields is None and os.getenv("ENABLE_OCR") == "1":
-                try:
-                    if any(page.rect.width * page.rect.height * (150 / 72) ** 2
-                           > MAX_OCR_PIXELS for page in document):
-                        return jsonify(extraction_method="manual", fields=None)
-                    text = "\n".join(
-                        page.get_text(textpage=page.get_textpage_ocr(dpi=150, full=True))
-                        for page in document
-                    )
-                    fields = parse_text(text)
-                    method = "ocr"
-                except (RuntimeError, OSError):
-                    app.logger.warning("OCR was unavailable for this PDF")
-                    return jsonify(extraction_method="manual", fields=None)
     except (RuntimeError, ValueError):
         return jsonify(error="The PDF could not be opened."), 422
 

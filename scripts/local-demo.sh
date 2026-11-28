@@ -1,6 +1,15 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")/.."
+case "${1:-}" in
+  --fresh)
+    export LOCAL_DEMO_DATA_DIR
+    LOCAL_DEMO_DATA_DIR=$(mktemp -d "${TMPDIR:-/tmp}/pep-fresh.XXXXXX")
+    export LOCAL_DEMO_WEB_PORT=5176 LOCAL_DEMO_API_PORT=3103 LOCAL_DEMO_PROCESSOR_PORT=5103
+    ;;
+  "") ;;
+  *) echo "Usage: bash scripts/local-demo.sh [--fresh]" >&2; exit 2 ;;
+esac
 if [ ! -x processor/.venv/bin/python ]; then
   echo "Create processor/.venv and install processor/requirements.txt first." >&2
   exit 1

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { LoadingStatus } from './loading-status.jsx';
 import { createClient } from '@supabase/supabase-js';
 import { PurchaseOrders } from './purchase-orders.jsx';
 
@@ -32,8 +33,12 @@ export function Auth({ apiBaseUrl, supabase, localDemo }) {
           headers: { Authorization: `Bearer ${session.access_token}` },
           signal: controller.signal,
         });
-        if (!result.ok) throw new Error('Could not load account roles.');
-        setProfile(await result.json());
+        const data = await result.json();
+        if (!result.ok) {
+          setError(data.error || 'Could not load account roles.');
+          return;
+        }
+        setProfile(data);
       } catch {
         if (!controller.signal.aborted) setError('Could not load account roles.');
       }
@@ -43,26 +48,37 @@ export function Auth({ apiBaseUrl, supabase, localDemo }) {
     return () => controller.abort();
   }, [apiBaseUrl, session]);
 
-  async function signIn(event) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
+  async function signInDemo(email, password) {
     setError('');
     setPending(true);
     try {
-      const credentials = {
-        email: String(form.get('email')).trim(),
-        password: String(form.get('password')),
-      };
-      if (localDemo) {
-        const response = await fetch(`${apiBaseUrl}/api/demo/session`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(credentials),
-        });
-        if (response.ok) setSession(await response.json());
-        else setError('Could not sign in. Check your demo credentials.');
-        return;
-      }
+      const response = await fetch(`${apiBaseUrl}/api/demo/session`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      if (response.ok) setSession(await response.json());
+      else setError(response.status === 401
+        ? 'The email or password is incorrect.'
+        : 'Local demo sign-in is temporarily unavailable.');
+    } catch {
+      setError('Could not reach the local demo API.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function signIn(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const credentials = {
+      email: String(form.get('email')).trim(),
+      password: String(form.get('password')),
+    };
+    if (localDemo) return signInDemo(credentials.email, credentials.password);
+    setError('');
+    setPending(true);
+    try {
       const { error: authError } = await supabase.auth.signInWithPassword(credentials);
       if (authError) setError('Could not sign in. Check your email and password.');
     } catch {
@@ -93,7 +109,7 @@ export function Auth({ apiBaseUrl, supabase, localDemo }) {
   }
 
   if (!supabase && !localDemo) return <p>Sign-in setup is pending.</p>;
-  if (session === undefined) return <p>Loading session…</p>;
+  if (session === undefined) return <LoadingStatus>Loading session…</LoadingStatus>;
   if (session) {
     return (
       <section aria-label="Account">
@@ -105,6 +121,7 @@ export function Auth({ apiBaseUrl, supabase, localDemo }) {
           <button type="button" onClick={signOut}>Sign out</button>
         </div>
         {error && <p className="error" role="alert">{error}</p>}
+        {!profile && !error && <LoadingStatus>Loading account and permissions…</LoadingStatus>}
         {profile && <PurchaseOrders key={profile.id} apiBaseUrl={apiBaseUrl}
           token={session.access_token} profile={profile} />}
       </section>
@@ -114,7 +131,6 @@ export function Auth({ apiBaseUrl, supabase, localDemo }) {
   return (
     <section className="card login-card" aria-labelledby="sign-in-title">
       <h2 id="sign-in-title">Sign in</h2>
-      {localDemo && <p className="muted">Local demo password <code>pep-demo-local</code></p>}
       <form onSubmit={signIn}>
         <label>Email <input name="email" type="email" autoComplete="username" required /></label>
         <label>Password <input name="password" type="password" autoComplete="current-password" required /></label>

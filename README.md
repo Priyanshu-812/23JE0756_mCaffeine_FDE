@@ -34,7 +34,7 @@ On upload, Express checks the Supabase session and Creator role, enforces a 5 MB
 
 ## Extraction and validation
 
-Digital PDFs use PyMuPDF's text layer. The parser looks for recognizable PO headers and item rows in the supplied templates. A garbled or image-only layer falls back to manual entry. Optional Tesseract OCR runs after text extraction fails and can read the supplied garbled sample. Review the result because unusual layouts, faint scans, and OCR character substitutions can change values. Optional Gemini previews require explicit enablement and a per-request opt-in. Gemini suggestions still require human review.
+Digital PDFs use PyMuPDF's text layer. The parser looks for recognizable PO headers and item rows in the supplied templates. Tesseract OCR runs on image-only or garbled pages. Readable pages use their existing text layer. OCR reads the supplied garbled sample, and PDFs whose fields still cannot be read fall back to manual entry. Review the result because unusual layouts, faint scans, and OCR character substitutions can change values. Optional Gemini previews require explicit enablement and a per-request opt-in. Gemini suggestions still require human review.
 
 Python uses decimal amounts for arithmetic and returns integer paise as strings. It validates required fields, positive quantities and prices, valid dates, line totals, and the sum of line totals within ₹1. Postgres reserves PO numbers with a unique index that ignores case and surrounding spaces.
 

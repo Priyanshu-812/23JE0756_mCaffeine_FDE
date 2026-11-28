@@ -24,6 +24,10 @@ function draftFields(value) {
   return { po_number, po_date, vendor_name, document_total, line_items };
 }
 
+function isDuplicate(error) {
+  return error.code === '23505' && error.constraint === 'purchase_orders_po_number_unique';
+}
+
 function draftNumber(fields) {
   const value = fields?.po_number;
   return typeof value === 'string' && value.trim() && value.length <= 100 && !value.includes('\0')
@@ -47,12 +51,11 @@ async function transaction(pool, operation) {
   }
 }
 
-export function purchaseOrderRoutes({ pool, storage, requireSession }) {
+export function purchaseOrderRoutes({ pool, storageFor, requireSession }) {
   const router = express.Router();
   const json = express.json({ limit: '256kb' });
   const creator = requireRole('creator');
   const approver = requireRole('approver');
-  const bucket = storage?.from('po-originals');
 
   async function load(db, id, lock = false) {
     if (!uuid.test(id)) throw failure(404, 'Purchase order not found.');
@@ -87,19 +90,24 @@ export function purchaseOrderRoutes({ pool, storage, requireSession }) {
     if (!Buffer.isBuffer(request.body) || !request.body.length) {
       throw failure(400, 'Send a PDF with Content-Type application/pdf.');
     }
+    const bucket = storageFor(request)?.from('po-originals');
     if (!bucket) throw failure(503, 'PDF storage is unavailable.');
     const extracted = await callProcessor('/extract', pdfForm(request.body));
     if (extracted.status !== 200) return response.status(extracted.status).json(extracted.data);
 
     const { extraction_method: method, fields } = extracted.data;
+    const poNumber = draftNumber(fields);
     const key = `${request.user.id}/${randomUUID()}.pdf`;
     const upload = await bucket.upload(key, request.body, { contentType: 'application/pdf' });
-    if (upload.error) throw failure(503, 'Could not store the original PDF.');
+    if (upload.error) {
+      console.error(new Date().toISOString(), 'PO Storage upload failed', upload.error.statusCode || upload.error.name);
+      throw failure(503, 'Could not store the original PDF.');
+    }
     try {
       const { rows } = await pool.query(
         `insert into po_app.purchase_orders (creator_id,original_object_key,extraction_method,draft_fields,po_number)
          values ($1,$2,$3,$4,$5) returning ${projection}`,
-        [request.user.id, key, method, fields || {}, draftNumber(fields)],
+        [request.user.id, key, method, fields || {}, poNumber],
       );
       response.status(201).json(rows[0]);
     } catch (error) {
@@ -110,6 +118,29 @@ export function purchaseOrderRoutes({ pool, storage, requireSession }) {
         if (cleanup.error) console.error(new Date().toISOString(), 'PDF cleanup failed');
       } catch {
         console.error(new Date().toISOString(), 'PDF cleanup failed');
+      }
+      if (isDuplicate(error)) {
+        const { rows } = await pool.query(
+          `select id from po_app.purchase_orders
+           where creator_id=$1 and upper(btrim(po_number))=upper(btrim($2))`,
+          [request.user.id, poNumber],
+        );
+        if (!rows[0]) return response.status(409).json({ error: 'This PO number already exists.' });
+
+        let incoming;
+        try {
+          const { data } = await callProcessor('/validate', JSON.stringify(fields), {
+            'Content-Type': 'application/json',
+          });
+          incoming = { method, errors: data.errors, totals: data.totals };
+        } catch (validationError) {
+          console.error(new Date().toISOString(), 'Duplicate PDF validation unavailable', validationError.name);
+        }
+        return response.status(409).json({
+          error: 'This PO number already exists.',
+          existingPoId: rows[0].id,
+          incoming,
+        });
       }
       throw error;
     }
@@ -128,6 +159,7 @@ export function purchaseOrderRoutes({ pool, storage, requireSession }) {
   router.get('/:id/pdf', async (request, response) => {
     const po = await load(pool, request.params.id);
     if (!canRead(request.user, po)) throw failure(404, 'Purchase order not found.');
+    const bucket = storageFor(request)?.from('po-originals');
     if (!bucket) throw failure(503, 'PDF storage is unavailable.');
     const { data, error } = await bucket.createSignedUrl(po.original_object_key, 60);
     if (error) throw failure(503, 'Could not open the original PDF.');
@@ -146,6 +178,19 @@ export function purchaseOrderRoutes({ pool, storage, requireSession }) {
       return rows[0];
     });
     response.json(updated);
+  });
+
+  router.post('/:id/validate', creator, json, async (request, response) => {
+    const po = await load(pool, request.params.id);
+    ownDraft(request, po);
+    const fields = draftFields(request.body);
+    const validation = await callProcessor('/validate', JSON.stringify(fields), { 'Content-Type': 'application/json' });
+    if (![200, 422].includes(validation.status)) {
+      return response.status(validation.status).json(validation.data);
+    }
+
+    const { errors, warnings, totals } = validation.data;
+    response.json({ errors, warnings, totals });
   });
 
   router.post('/:id/submit', creator, json, async (request, response) => {
@@ -214,7 +259,7 @@ export function purchaseOrderRoutes({ pool, storage, requireSession }) {
   });
 
   router.use((error, _request, response, next) => {
-    if (error.code === '23505' && error.constraint === 'purchase_orders_po_number_unique') {
+    if (isDuplicate(error)) {
       return response.status(409).json({ error: 'This PO number already exists.', field: 'po_number' });
     }
     if (error.publicMessage) return response.status(error.status).json({ error: error.publicMessage });

@@ -110,4 +110,12 @@ def validate_po(payload):
         if document_total is not None and abs(sum_of_lines - document_total) > TOLERANCE:
             errors["document_total"] = "PO total differs from the sum of the line totals by more than ₹1."
 
-    return {"errors": errors, "warnings": warnings, "normalized": None if errors else normalized}
+    return {
+        "errors": errors,
+        "warnings": warnings,
+        "totals": {
+            "document_total_paise": normalized.get("document_total_paise"),
+            "calculated_total_paise": normalized.get("calculated_total_paise"),
+        },
+        "normalized": None if errors else normalized,
+    }
