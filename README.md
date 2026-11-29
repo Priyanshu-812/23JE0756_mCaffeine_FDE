@@ -45,14 +45,28 @@ Open [localhost:5174](http://127.0.0.1:5174/). The launcher starts React, Expres
 
 ## Architecture and upload journey
 
-```text
-Browser (React) ── email/password ───────────────► Supabase Auth
-      │
-      └── PDF + access token ──► Express on Render
-                                 ├── loopback ──► Flask / PyMuPDF / Tesseract
-                                 ├── HTTPS ─────► Supabase private Storage
-                                 └── TLS ───────► Supabase Postgres
-      ◄────────── draft fields and status ──────┘
+```mermaid
+flowchart TB
+    Browser["Browser · React UI"]
+
+    subgraph Render["Render · Single Docker service"]
+        API["Express API"]
+        Processor["Flask · PyMuPDF and Tesseract"]
+        API -->|Extract and validate over loopback| Processor
+    end
+
+    subgraph Supabase["Supabase"]
+        Auth["Auth"]
+        DB[("Postgres · POs, roles and audit history")]
+        Storage["Private Storage · Original PDFs"]
+    end
+
+    Browser -->|Sign in| Auth
+    Browser -->|Upload PDF with access token| API
+    API -->|Verify access token| Auth
+    API -->|Read roles and save workflow state| DB
+    API -->|Store PDFs and request signed links| Storage
+    API -->|Return draft for review| Browser
 ```
 
 1. **Browser → API.** The browser sends the PDF and access token. Express verifies the session and Creator role and checks the upload size.
