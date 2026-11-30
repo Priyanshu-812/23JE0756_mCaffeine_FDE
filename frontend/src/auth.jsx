@@ -220,7 +220,7 @@ export function Auth({ apiBaseUrl, supabase, localDemo }) {
             )}
           </div>
 
-          <button type="button" onClick={signOut} style={{ backgroundColor: "red", color: "white" }}>
+          <button type="button" onClick={signOut}>
             Sign out
           </button>
         </div>
